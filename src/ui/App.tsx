@@ -4,20 +4,19 @@ import {
   createFallbackHolidayCalendar,
   defaultState,
   formatDate,
-  getCustomCountdown,
   getDayStatus,
   getHolidayCalendar,
   getHolidayInfo,
   isDayFilteredOut,
   getMonthDates,
-  getNextHolidayCountdown,
   getOfficialDayKind,
+  getRtoReminderStatus,
   getYearStats,
   type AppLanguage,
   type CalendarFilterKey,
   type DayOverride,
   type DayStatus,
-  type HolidayCalendar,
+  isCurrentRtoPeriod,
   type OfficialDayKind,
   type RtoSettings,
   type RtoState
@@ -26,18 +25,36 @@ import {
 const today = formatDate(new Date());
 const homeMetricSettings = [
   { key: "showMonthOfficeDaysOnHome", labelKey: "monthOfficeProgress" },
+  { key: "showMonthProjectedOfficeDaysOnHome", labelKey: "monthProjectedOfficeDays" },
   { key: "showMonthRemainingOfficeDaysOnHome", labelKey: "monthTargetRemaining" },
-  { key: "showQuarterOfficeDaysOnHome", labelKey: "officeProgress" },
-  { key: "showQuarterRemainingOfficeDaysOnHome", labelKey: "targetRemaining" },
   { key: "showMonthWorkdaysOnHome", labelKey: "monthWorkdays" },
+  { key: "showMonthWfhPtoOnHome", labelKey: "monthFlexAllowance" },
+  { key: "showQuarterOfficeDaysOnHome", labelKey: "officeProgress" },
+  { key: "showQuarterProjectedOfficeDaysOnHome", labelKey: "quarterProjectedOfficeDays" },
+  { key: "showQuarterRemainingOfficeDaysOnHome", labelKey: "targetRemaining" },
+  { key: "showQuarterFlexUsedOnHome", labelKey: "quarterFlexUsedDays" },
+  { key: "showQuarterWfhDaysOnHome", labelKey: "quarterWfhDays" },
+  { key: "showQuarterPtoDaysOnHome", labelKey: "quarterPtoDays" },
   { key: "showQuarterWorkdaysOnHome", labelKey: "quarterWorkdays" },
   { key: "showQuarterWfhPtoOnHome", labelKey: "flexAllowance" },
-  { key: "showMonthWfhPtoOnHome", labelKey: "monthFlexAllowance" },
   { key: "showYearWorkdaysOnHome", labelKey: "yearWorkdays" },
-  { key: "showYearRemainingHolidaysOnHome", labelKey: "yearRemainingHolidays" },
-  { key: "showHolidayCountdownOnHome", labelKey: "countdown" }
+  { key: "showYearRemainingHolidaysOnHome", labelKey: "yearRemainingHolidays" }
 ] as const;
 type HomeMetricSettingKey = (typeof homeMetricSettings)[number]["key"];
+export function isHomeMetricConfigurable(key: HomeMetricSettingKey, settings: RtoSettings): boolean {
+  switch (key) {
+    case "showMonthOfficeDaysOnHome":
+    case "showMonthRemainingOfficeDaysOnHome":
+    case "showMonthWfhPtoOnHome":
+      return settings.monthOfficeTargetEnabled;
+    case "showQuarterOfficeDaysOnHome":
+    case "showQuarterRemainingOfficeDaysOnHome":
+    case "showQuarterWfhPtoOnHome":
+      return settings.quarterOfficeTargetEnabled;
+    default:
+      return true;
+  }
+}
 const calendarDisplayFilters = [
   { key: "workday", labelKey: "workday", dot: "workday" },
   { key: "weekend", labelKey: "weekend", dot: "weekend" },
@@ -56,10 +73,7 @@ const text = {
     today: "今天",
     previousMonth: "上个月",
     nextMonth: "下个月",
-    previousQuarter: "上一季度",
-    nextQuarter: "下一季度",
     backToToday: "回到今天",
-    backToCurrentQuarter: "回到本季度",
     calendar: "日历",
     onlyMarked: "只看已标记",
     displayTypes: "显示类型",
@@ -85,22 +99,31 @@ const text = {
     targetPillQuarter: "季度目标",
     noTarget: "未启用目标",
     monthOfficeProgress: "月度到岗进度",
+    monthProjectedOfficeDays: "预计本月到岗",
     monthTargetRemaining: "月度目标剩余",
     officeProgress: "到岗进度",
+    quarterProjectedOfficeDays: "预计本季度到岗",
     targetRemaining: "目标剩余",
+    quarterFlexUsedDays: "本季度已弹性时间",
+    quarterWfhDays: "本季度 WFH",
+    quarterPtoDays: "本季度请假",
     monthWorkdays: "本月工作日",
     quarterWorkdays: "本季度工作日",
     flexAllowance: "弹性余量",
     monthFlexAllowance: "本月弹性余量",
+    quarterPicker: "季度",
     yearWorkdays: "今年工作日",
     yearRemainingHolidays: "今年剩余节假日",
-    countdown: "倒计时",
-    until: (name: string) => `距 ${name}`,
     missingHolidayBanner: (year: number) =>
       `未导入 ${year} 年节假日数据，当前日历暂按普通周一到周五显示，调休和法定假日可能不准。`,
+    rtoWarningBanner: (scope: string, days: number) =>
+      `${scope}弹性余量已到提醒阈值：剩余 ${days} 天，建议优先安排到岗。`,
+    rtoDangerBanner: (scope: string, days: number) =>
+      `${scope}弹性余量已低于目标：当前 ${days} 天，需要补足到岗安排。`,
     holidayData: "节假日数据",
     bundledDataNote: "已内置 2026 年数据；后续年份可导入 holiday-cn 年度 JSON。",
     missingDataNote: "当前年份未导入时，会显示顶部提醒，并每天最多弹一次系统通知。",
+    holidayImportRule: "导入规则：holiday-cn 年度 JSON，包含 year、papers、days；days 每项包含 name、date(YYYY-MM-DD)、isOffDay。",
     importHolidayJson: "导入 holiday-cn JSON",
     importedYears: "已导入年份",
     importSuccess: (years: string) => `已导入：${years}`,
@@ -123,10 +146,6 @@ const text = {
     testNotification: "测试系统通知",
     notificationSent: "已发送测试通知",
     notificationUnsupported: "当前系统不支持通知",
-    countdownSettings: "倒计时",
-    countdownName: "自定义倒计时名称",
-    countdownDate: "自定义倒计时日期",
-    countdownNamePlaceholder: "例如：年假截止",
     preferences: "偏好",
     language: "语言",
     chinese: "中文",
@@ -146,10 +165,7 @@ const text = {
     today: "Today",
     previousMonth: "Previous month",
     nextMonth: "Next month",
-    previousQuarter: "Previous quarter",
-    nextQuarter: "Next quarter",
     backToToday: "Back to today",
-    backToCurrentQuarter: "Current quarter",
     calendar: "Calendar",
     onlyMarked: "Marked only",
     displayTypes: "Display types",
@@ -175,22 +191,31 @@ const text = {
     targetPillQuarter: "Quarterly target",
     noTarget: "No target enabled",
     monthOfficeProgress: "Monthly office progress",
+    monthProjectedOfficeDays: "Projected month office days",
     monthTargetRemaining: "Monthly target remaining",
     officeProgress: "Office progress",
+    quarterProjectedOfficeDays: "Projected quarter office days",
     targetRemaining: "Target remaining",
+    quarterFlexUsedDays: "Quarter flex used",
+    quarterWfhDays: "Quarter WFH",
+    quarterPtoDays: "Quarter PTO days",
     monthWorkdays: "Month workdays",
     quarterWorkdays: "Quarter workdays",
     flexAllowance: "Flexible allowance",
     monthFlexAllowance: "Month flexible allowance",
+    quarterPicker: "Quarter",
     yearWorkdays: "Year workdays",
     yearRemainingHolidays: "Remaining holidays",
-    countdown: "Countdown",
-    until: (name: string) => `Until ${name}`,
     missingHolidayBanner: (year: number) =>
       `${year} holiday data has not been imported. Calendar uses normal weekdays for now; make-up workdays and holidays may be inaccurate.`,
+    rtoWarningBanner: (scope: string, days: number) =>
+      `${scope} flexible allowance has reached the reminder threshold: ${days} days left. Prioritize office days next.`,
+    rtoDangerBanner: (scope: string, days: number) =>
+      `${scope} flexible allowance is below target: ${days} days. Add more office days to recover.`,
     holidayData: "Holiday data",
     bundledDataNote: "2026 data is bundled. Future years can be imported from holiday-cn yearly JSON.",
     missingDataNote: "When the current year is missing, the top warning is shown and a system notification appears at most once per day.",
+    holidayImportRule: "Import rule: holiday-cn yearly JSON with year, papers, and days; each day needs name, date (YYYY-MM-DD), and isOffDay.",
     importHolidayJson: "Import holiday-cn JSON",
     importedYears: "Imported years",
     importSuccess: (years: string) => `Imported: ${years}`,
@@ -213,10 +238,6 @@ const text = {
     testNotification: "Test system notification",
     notificationSent: "Test notification sent",
     notificationUnsupported: "System notifications are not supported",
-    countdownSettings: "Countdown",
-    countdownName: "Custom countdown name",
-    countdownDate: "Custom countdown date",
-    countdownNamePlaceholder: "Example: PTO deadline",
     preferences: "Preferences",
     language: "Language",
     chinese: "中文",
@@ -248,21 +269,20 @@ export function App() {
   const todayCalendar = getHolidayCalendar(todayYear, state);
   const yearCalendar = todayCalendar ?? createFallbackHolidayCalendar(todayYear);
   const quarterCalendar = getHolidayCalendar(quarterYear, state) ?? createFallbackHolidayCalendar(quarterYear);
-  const nextYearCalendar = getHolidayCalendar(todayYear + 1, state);
   const importedMonthCalendar = getHolidayCalendar(selectedYear, state);
   const monthCalendar = importedMonthCalendar ?? createFallbackHolidayCalendar(selectedYear);
-  const summary = buildRtoSummary(today, state, quarterCalendar, selectedQuarterDate);
+  const quarterSummary = buildRtoSummary(today, state, quarterCalendar, selectedQuarterDate);
+  const monthSummary = buildRtoSummary(today, state, monthCalendar, `${selectedMonth}-01`);
+  const summary = { today, quarter: quarterSummary.quarter, month: monthSummary.month };
+  const currentSummary = buildRtoSummary(today, state, yearCalendar);
+  const currentReminderStatus = getRtoReminderStatus(currentSummary, state.settings);
+  const selectedReminderDate = currentReminderStatus?.scope === "month" ? `${selectedMonth}-01` : selectedQuarterDate;
+  const reminderStatus =
+    currentReminderStatus && isCurrentRtoPeriod(currentReminderStatus.scope, today, selectedReminderDate)
+      ? currentReminderStatus
+      : undefined;
   const yearStats = getYearStats(today, yearCalendar);
-  const holidayCountdown = getNextHolidayCountdown(
-    today,
-    [todayCalendar, nextYearCalendar].filter((calendar): calendar is HolidayCalendar => Boolean(calendar))
-  );
-  const customCountdown = getCustomCountdown(
-    today,
-    state.settings.customCountdownName,
-    state.settings.customCountdownDate
-  );
-  const activeCountdown = customCountdown ?? holidayCountdown;
+  const quarterOptions = getYearQuarterStarts(quarterYear);
   const allCalendarDisplayFiltersSelected = calendarDisplayFilters.every(
     (filter) => state.settings.calendarFilters[filter.key]
   );
@@ -286,11 +306,16 @@ export function App() {
     setSelectedQuarterDate(getQuarterStart(today));
   }
 
-  function selectQuarter(offset: number) {
-    const nextQuarter = shiftQuarter(selectedQuarterDate, offset);
-    setSelectedQuarterDate(nextQuarter);
-    setSelectedMonth(nextQuarter.slice(0, 7));
-    setSelectedDate(nextQuarter);
+  function selectQuarter(date: string) {
+    setSelectedQuarterDate(date);
+    setSelectedMonth(date.slice(0, 7));
+    setSelectedDate(date);
+  }
+
+  function selectMonth(offset: number) {
+    const nextMonth = shiftMonth(selectedMonth, offset);
+    setSelectedMonth(nextMonth);
+    setSelectedQuarterDate(getQuarterStart(`${nextMonth}-01`));
   }
 
   async function setOverride(date: string, status: DayOverride) {
@@ -366,6 +391,18 @@ export function App() {
               {t.settings}
             </button>
           </nav>
+          {view === "home" && (
+            <label className="quarter-picker">
+              <span>{t.quarterPicker}</span>
+              <select value={selectedQuarterDate} onChange={(event) => selectQuarter(event.target.value)}>
+                {quarterOptions.map((date) => (
+                  <option key={date} value={date}>
+                    {quarterLabel(date)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="target-pill">{targetPillText(state.settings, t)}</div>
         </div>
       </header>
@@ -373,37 +410,59 @@ export function App() {
       {!importedMonthCalendar && (
         <div className="banner danger">{t.missingHolidayBanner(selectedYear)}</div>
       )}
+      {view === "home" && reminderStatus && (
+        <div className={`banner ${reminderStatus.isAtRisk ? "danger" : "warning"}`}>
+          {reminderStatus.isAtRisk
+            ? t.rtoDangerBanner(alertScopeLabel(reminderStatus.scope, t), reminderStatus.days)
+            : t.rtoWarningBanner(alertScopeLabel(reminderStatus.scope, t), reminderStatus.days)}
+        </div>
+      )}
 
       {view === "home" && (
         <>
-          <section className="quarter-switcher" aria-label="季度选择">
-            <button className="secondary" onClick={() => selectQuarter(-1)}>
-              {t.previousQuarter}
-            </button>
-            <strong>{quarterLabel(selectedQuarterDate)}</strong>
-            <button className="secondary" onClick={() => selectQuarter(1)}>
-              {t.nextQuarter}
-            </button>
-            <button className="secondary" onClick={goToday}>
-              {t.backToCurrentQuarter}
-            </button>
-          </section>
-
           <section className="summary-grid">
             {state.settings.monthOfficeTargetEnabled && state.settings.showMonthOfficeDaysOnHome && (
               <Metric label={t.monthOfficeProgress} value={summary.month.officeDays} suffix={t.days} />
             )}
+            {state.settings.showMonthProjectedOfficeDaysOnHome && (
+              <Metric label={t.monthProjectedOfficeDays} value={summary.month.projectedOfficeDays} suffix={t.days} />
+            )}
             {state.settings.monthOfficeTargetEnabled && state.settings.showMonthRemainingOfficeDaysOnHome && (
               <Metric label={t.monthTargetRemaining} value={summary.month.remainingOfficeDays} suffix={t.days} />
+            )}
+            {state.settings.showMonthWorkdaysOnHome && (
+              <Metric label={t.monthWorkdays} value={summary.month.workdays} suffix={t.days} />
+            )}
+            {state.settings.monthOfficeTargetEnabled && state.settings.showMonthWfhPtoOnHome && (
+              <Metric
+                label={t.monthFlexAllowance}
+                value={summary.month.availableWfhPtoDays}
+                suffix={t.days}
+                danger={summary.month.isAtRisk}
+                warning={reminderStatus?.scope === "month" && !reminderStatus.isAtRisk}
+              />
             )}
             {state.settings.quarterOfficeTargetEnabled && state.settings.showQuarterOfficeDaysOnHome && (
               <Metric label={t.officeProgress} value={summary.quarter.officeDays} suffix={t.days} />
             )}
+            {state.settings.showQuarterProjectedOfficeDaysOnHome && (
+              <Metric
+                label={t.quarterProjectedOfficeDays}
+                value={summary.quarter.projectedOfficeDays}
+                suffix={t.days}
+              />
+            )}
             {state.settings.quarterOfficeTargetEnabled && state.settings.showQuarterRemainingOfficeDaysOnHome && (
               <Metric label={t.targetRemaining} value={summary.quarter.remainingOfficeDays} suffix={t.days} />
             )}
-            {state.settings.showMonthWorkdaysOnHome && (
-              <Metric label={t.monthWorkdays} value={summary.month.workdays} suffix={t.days} />
+            {state.settings.showQuarterFlexUsedOnHome && (
+              <Metric label={t.quarterFlexUsedDays} value={summary.quarter.flexUsedDays} suffix={t.days} />
+            )}
+            {state.settings.showQuarterWfhDaysOnHome && (
+              <Metric label={t.quarterWfhDays} value={summary.quarter.plannedWfhDays} suffix={t.days} />
+            )}
+            {state.settings.showQuarterPtoDaysOnHome && (
+              <Metric label={t.quarterPtoDays} value={summary.quarter.plannedPtoDays} suffix={t.days} />
             )}
             {state.settings.showQuarterWorkdaysOnHome && (
               <Metric label={t.quarterWorkdays} value={summary.quarter.workdays} suffix={t.days} />
@@ -414,14 +473,7 @@ export function App() {
                 value={summary.quarter.availableWfhPtoDays}
                 suffix={t.days}
                 danger={summary.quarter.isAtRisk}
-              />
-            )}
-            {state.settings.monthOfficeTargetEnabled && state.settings.showMonthWfhPtoOnHome && (
-              <Metric
-                label={t.monthFlexAllowance}
-                value={summary.month.availableWfhPtoDays}
-                suffix={t.days}
-                danger={summary.month.isAtRisk}
+                warning={reminderStatus?.scope === "quarter" && !reminderStatus.isAtRisk}
               />
             )}
             {state.settings.showYearWorkdaysOnHome && (
@@ -429,14 +481,6 @@ export function App() {
             )}
             {state.settings.showYearRemainingHolidaysOnHome && (
               <Metric label={t.yearRemainingHolidays} value={yearStats.remainingHolidayDays} suffix={t.days} />
-            )}
-            {state.settings.showHolidayCountdownOnHome && activeCountdown && (
-              <Metric
-                label={t.until(activeCountdown.name)}
-                value={activeCountdown.daysUntil}
-                suffix={t.days}
-                sublabel={activeCountdown.date}
-              />
             )}
           </section>
         </>
@@ -488,7 +532,7 @@ export function App() {
 
           <div className="calendar-panel">
             <div className="panel-heading">
-              <button aria-label={t.previousMonth} onClick={() => setSelectedMonth(shiftMonth(selectedMonth, -1))}>
+              <button aria-label={t.previousMonth} onClick={() => selectMonth(-1)}>
                 ‹
               </button>
               <div className="calendar-title">
@@ -497,7 +541,7 @@ export function App() {
                   {t.backToToday}
                 </button>
               </div>
-              <button aria-label={t.nextMonth} onClick={() => setSelectedMonth(shiftMonth(selectedMonth, 1))}>
+              <button aria-label={t.nextMonth} onClick={() => selectMonth(1)}>
                 ›
               </button>
             </div>
@@ -606,16 +650,18 @@ function Metric({
   sublabel,
   value,
   suffix,
-  danger = false
+  danger = false,
+  warning = false
 }: {
   label: string;
   sublabel?: string;
   value: number;
   suffix: string;
   danger?: boolean;
+  warning?: boolean;
 }) {
   return (
-    <article className={`metric ${danger ? "danger" : ""}`}>
+    <article className={`metric ${danger ? "danger" : warning ? "warning" : ""}`}>
       <span>{label}</span>
       <strong>
         {value}
@@ -624,6 +670,10 @@ function Metric({
       {sublabel && <em>{sublabel}</em>}
     </article>
   );
+}
+
+function alertScopeLabel(scope: "month" | "quarter", t: UiText): string {
+  return scope === "month" ? t.month : t.quarter;
 }
 
 function SettingsPanel({
@@ -733,37 +783,18 @@ function SettingsPanel({
       </div>
       <div className="setting-section">
         <h3>{t.homeMetrics}</h3>
-        {homeMetricSettings.map((metric) => (
-          <label className="checkbox-row" key={metric.key}>
-            <input
-              checked={state.settings[metric.key]}
-              type="checkbox"
-              onChange={(event) => updateHomeMetric(updateSettings, metric.key, event.target.checked)}
-            />
-            <span>{String(t[metric.labelKey])}</span>
-          </label>
-        ))}
-      </div>
-      <div className="setting-section">
-        <h3>{t.countdownSettings}</h3>
-        <label>
-          <span>{t.countdownName}</span>
-          <input
-            maxLength={40}
-            placeholder={t.countdownNamePlaceholder}
-            type="text"
-            value={state.settings.customCountdownName}
-            onChange={(event) => updateSettings({ customCountdownName: event.target.value })}
-          />
-        </label>
-        <label>
-          <span>{t.countdownDate}</span>
-          <input
-            type="date"
-            value={state.settings.customCountdownDate}
-            onChange={(event) => updateSettings({ customCountdownDate: event.target.value })}
-          />
-        </label>
+        {homeMetricSettings
+          .filter((metric) => isHomeMetricConfigurable(metric.key, state.settings))
+          .map((metric) => (
+            <label className="checkbox-row" key={metric.key}>
+              <input
+                checked={state.settings[metric.key]}
+                type="checkbox"
+                onChange={(event) => updateHomeMetric(updateSettings, metric.key, event.target.checked)}
+              />
+              <span>{String(t[metric.labelKey])}</span>
+            </label>
+          ))}
       </div>
       <div className="setting-section">
         <h3>{t.reminderThreshold}</h3>
@@ -852,21 +883,19 @@ function shiftMonth(month: string, offset: number): string {
   return formatDate(date).slice(0, 7);
 }
 
-function shiftQuarter(date: string, offset: number): string {
-  const local = new Date(`${date}T00:00:00`);
-  local.setMonth(local.getMonth() + offset * 3);
-  return getQuarterStart(formatDate(local));
-}
-
 function getQuarterStart(date: string): string {
   const local = new Date(`${date}T00:00:00`);
   const quarterStartMonth = Math.floor(local.getMonth() / 3) * 3;
   return formatDate(new Date(local.getFullYear(), quarterStartMonth, 1));
 }
 
+function getYearQuarterStarts(year: number): string[] {
+  return [0, 3, 6, 9].map((month) => formatDate(new Date(year, month, 1)));
+}
+
 function quarterLabel(date: string): string {
   const local = new Date(`${date}T00:00:00`);
-  return `${local.getFullYear()} Q${Math.floor(local.getMonth() / 3) + 1}`;
+  return `${local.getFullYear()}Q${Math.floor(local.getMonth() / 3) + 1}`;
 }
 
 function visibleStatusLabel(

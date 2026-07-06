@@ -1,8 +1,9 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildRtoSummary,
+  createFallbackHolidayCalendar,
   formatDate,
   getDueRtoNotification,
   getHolidayCalendar,
@@ -18,6 +19,7 @@ import {
 import { readState, writeState } from "./storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repositoryUrl = "https://github.com/HuangGH/rto-planner";
 let mainWindow: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let dailyReminderTimer: NodeJS.Timeout | undefined;
@@ -29,11 +31,51 @@ app.setAppUserModelId("com.hermanhuang.rto-planner");
 app.whenReady().then(() => {
   applyLaunchAtLogin(readState().settings.launchAtLogin);
   registerIpc();
+  createAppMenu();
   createWindow();
   createTray();
   checkNotifications("startup");
   scheduleDailyReminder();
 });
+
+function createAppMenu(): void {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { label: "File", submenu: [{ role: "quit" }] },
+      {
+        label: "Edit",
+        submenu: [
+          { role: "undo" },
+          { role: "redo" },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "selectAll" }
+        ]
+      },
+      {
+        label: "View",
+        submenu: [
+          { role: "reload" },
+          { role: "forceReload" },
+          { role: "toggleDevTools" },
+          { type: "separator" },
+          { role: "resetZoom" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" }
+        ]
+      },
+      { role: "windowMenu" },
+      {
+        label: "Help",
+        submenu: [{ label: "GitHub Repository", click: () => shell.openExternal(repositoryUrl) }]
+      }
+    ])
+  );
+}
 
 app.on("before-quit", () => {
   isQuitting = true;
@@ -94,10 +136,16 @@ function refreshTrayMenu(): void {
   }
 
   const today = formatDate(new Date());
-  const text = getDesktopText(readState().settings.language);
+  const state = readState();
+  const text = getDesktopText(state.settings.language);
+  const year = Number(today.slice(0, 4));
+  const calendar = getHolidayCalendar(year, state) ?? createFallbackHolidayCalendar(year);
+  const summary = buildRtoSummary(today, state, calendar);
+  const statusItems = trayStatusItems(summary, state.settings, text);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: text.open, click: showWindow },
+      ...statusItems,
       { type: "separator" },
       { label: text.markWfh, click: () => setOverride(today, "WFH") },
       { label: text.markPto, click: () => setOverride(today, "PTO") },
@@ -106,6 +154,40 @@ function refreshTrayMenu(): void {
       { label: text.quit, click: () => app.quit() }
     ])
   );
+}
+
+function trayStatusItems(
+  summary: ReturnType<typeof buildRtoSummary>,
+  settings: RtoSettings,
+  text: ReturnType<typeof getDesktopText>
+): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = [];
+  if (settings.quarterOfficeTargetEnabled) {
+    items.push({
+      enabled: false,
+      label: text.trayProgress(
+        text.quarter,
+        summary.quarter.officeDays,
+        settings.quarterOfficeTarget,
+        summary.quarter.remainingOfficeDays,
+        summary.quarter.availableWfhPtoDays,
+        summary.quarter.projectedOfficeDays
+      )
+    });
+  }
+  if (settings.monthOfficeTargetEnabled) {
+    items.push({
+      enabled: false,
+      label: text.trayProgress(
+        text.month,
+        summary.month.officeDays,
+        settings.monthOfficeTarget,
+        summary.month.remainingOfficeDays,
+        summary.month.availableWfhPtoDays
+      )
+    });
+  }
+  return items.length > 0 ? [{ type: "separator" }, ...items] : [];
 }
 
 function registerIpc(): void {
@@ -279,6 +361,17 @@ function getDesktopText(language: AppLanguage) {
         quit: "Quit",
         month: "This month",
         quarter: "This quarter",
+        trayProgress: (
+          scope: string,
+          office: number,
+          target: number,
+          remaining: number,
+          allowance: number,
+          projected?: number
+        ) =>
+          `${scope}: Office ${office}/${target} · Remaining ${remaining} · Flex ${allowance}${
+            projected === undefined ? "" : ` · Projected RTO ${projected}`
+          }`,
         rtoReminderTitle: "RTO Reminder",
         rtoReminderBody: (scope: string, days: number) =>
           `${scope} flexible allowance is ${days} days. Please prioritize office days next.`,
@@ -296,6 +389,17 @@ function getDesktopText(language: AppLanguage) {
         quit: "退出",
         month: "本月",
         quarter: "本季度",
+        trayProgress: (
+          scope: string,
+          office: number,
+          target: number,
+          remaining: number,
+          allowance: number,
+          projected?: number
+        ) =>
+          `${scope}：到岗 ${office}/${target} · 还差 ${remaining} · 弹性余量 ${allowance}${
+            projected === undefined ? "" : ` · 预计RTO ${projected}`
+          }`,
         rtoReminderTitle: "RTO 提醒",
         rtoReminderBody: (scope: string, days: number) => `${scope}弹性余量 ${days} 天，后续请优先安排到岗。`,
         missingHolidayTitle: "缺少节假日数据",

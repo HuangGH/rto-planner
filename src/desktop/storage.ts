@@ -92,19 +92,20 @@ function normalizeState(value: unknown): RtoState {
   settings.launchAtLogin = settings.launchAtLogin === true;
   settings.calendarFilters = normalizeCalendarFilters(settings.calendarFilters);
   settings.showMonthOfficeDaysOnHome = settings.showMonthOfficeDaysOnHome !== false;
+  settings.showMonthProjectedOfficeDaysOnHome = settings.showMonthProjectedOfficeDaysOnHome !== false;
   settings.showMonthRemainingOfficeDaysOnHome = settings.showMonthRemainingOfficeDaysOnHome !== false;
   settings.showQuarterOfficeDaysOnHome = settings.showQuarterOfficeDaysOnHome !== false;
+  settings.showQuarterProjectedOfficeDaysOnHome = settings.showQuarterProjectedOfficeDaysOnHome !== false;
   settings.showQuarterRemainingOfficeDaysOnHome = settings.showQuarterRemainingOfficeDaysOnHome !== false;
+  settings.showQuarterFlexUsedOnHome = settings.showQuarterFlexUsedOnHome !== false;
+  settings.showQuarterWfhDaysOnHome = settings.showQuarterWfhDaysOnHome !== false;
+  settings.showQuarterPtoDaysOnHome = settings.showQuarterPtoDaysOnHome !== false;
   settings.showMonthWorkdaysOnHome = settings.showMonthWorkdaysOnHome !== false;
   settings.showQuarterWorkdaysOnHome = settings.showQuarterWorkdaysOnHome !== false;
   settings.showQuarterWfhPtoOnHome = settings.showQuarterWfhPtoOnHome !== false;
   settings.showMonthWfhPtoOnHome = settings.showMonthWfhPtoOnHome === true;
   settings.showYearWorkdaysOnHome = settings.showYearWorkdaysOnHome !== false;
   settings.showYearRemainingHolidaysOnHome = settings.showYearRemainingHolidaysOnHome !== false;
-  settings.showHolidayCountdownOnHome = settings.showHolidayCountdownOnHome !== false;
-  settings.customCountdownName =
-    typeof settings.customCountdownName === "string" ? settings.customCountdownName.slice(0, 40) : "";
-  settings.customCountdownDate = isDateString(settings.customCountdownDate) ? settings.customCountdownDate : "";
 
   return {
     settings,

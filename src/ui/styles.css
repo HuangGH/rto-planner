@@ -1,27 +1,20 @@
 :root {
   color: #162033;
-  background: #edf1f5;
-  --workday-bg: #e2f2e8;
-  --workday-border: #80bd97;
-  --workday-stripe: #5aa879;
-  --office-bg: #ccebd8;
-  --office-border: #5aa879;
-  --office-stripe: #3f8f5f;
-  --weekend-bg: #eef1f4;
-  --weekend-border: #b8c2ce;
-  --weekend-stripe: #94a3b8;
-  --holiday-bg: #fff1d6;
-  --holiday-border: #e4a247;
-  --holiday-stripe: #f59e0b;
-  --makeup-bg: #dcebff;
-  --makeup-border: #5b92dd;
-  --makeup-stripe: #2563eb;
+  background: #f4f6f8;
+  --workday-bg: #ffffff;
+  --workday-border: #d8e1ea;
+  --office-bg: #ffffff;
+  --office-border: #d8e1ea;
+  --weekend-bg: #dff7f1;
+  --weekend-border: #3bb8a0;
+  --holiday-bg: #fff0bd;
+  --holiday-border: #f5a400;
+  --makeup-bg: #e7f0ff;
+  --makeup-border: #3b82f6;
   --wfh-bg: #d5f5ff;
   --wfh-border: #33a6c2;
-  --wfh-stripe: #0891b2;
   --pto-bg: #ffe7d1;
   --pto-border: #d87a39;
-  --pto-stripe: #c2410c;
   font-family:
     Aptos,
     "Segoe UI",
@@ -37,13 +30,14 @@
 
 body {
   margin: 0;
-  min-width: 900px;
+  min-width: 720px;
   overflow: auto;
-  background: #edf1f5;
+  background: #f4f6f8;
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -53,8 +47,8 @@ button {
   background: #215f8f;
   color: white;
   cursor: pointer;
-  min-height: 36px;
-  padding: 0 14px;
+  min-height: 34px;
+  padding: 0 12px;
 }
 
 button:hover {
@@ -63,15 +57,15 @@ button:hover {
 
 .app-shell {
   min-height: 100vh;
-  padding: 16px;
+  padding: 14px;
 }
 
 .topbar {
   align-items: center;
   display: flex;
-  gap: 16px;
+  gap: 12px;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .topbar-title {
@@ -79,13 +73,14 @@ button:hover {
 }
 
 .topbar h1 {
-  font-size: 24px;
+  font-size: 23px;
   line-height: 1.1;
   margin: 0 0 4px;
 }
 
 .topbar p {
   color: #64748b;
+  font-size: 13px;
   margin: 0;
 }
 
@@ -93,7 +88,9 @@ button:hover {
   align-items: center;
   display: flex;
   flex: 0 0 auto;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .top-nav {
@@ -127,18 +124,48 @@ button:hover {
 }
 
 .target-pill {
-  background: #111827;
+  background: #e8eef5;
+  border: 1px solid #cbd5e1;
   border-radius: 999px;
-  color: white;
+  color: #172033;
+  font-size: 13px;
   font-weight: 700;
-  padding: 10px 16px;
+  padding: 8px 12px;
+}
+
+.quarter-picker {
+  align-items: center;
+  background: #dfe7ef;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  padding: 3px;
+}
+
+.quarter-picker span {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+  padding-left: 8px;
+}
+
+.quarter-picker select {
+  background: white;
+  border: 0;
+  border-radius: 6px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  height: 32px;
+  padding: 0 28px 0 10px;
 }
 
 .banner {
   border-radius: 8px;
   font-weight: 700;
-  margin-bottom: 16px;
-  padding: 14px 16px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
 }
 
 .banner.danger {
@@ -146,65 +173,57 @@ button:hover {
   color: #991b1b;
 }
 
-.quarter-switcher {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.quarter-switcher strong {
-  background: white;
-  border: 1px solid #d4dde8;
-  border-radius: 8px;
-  color: #0f172a;
-  min-width: 92px;
-  padding: 8px 12px;
-  text-align: center;
+.banner.warning {
+  background: #fff3cd;
+  border: 1px solid #f3c969;
+  color: #7a4d00;
 }
 
 .summary-grid {
   display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  margin-bottom: 12px;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  margin-bottom: 8px;
 }
 
 .metric {
-  background: white;
-  border: 1px solid #d4dde8;
-  border-radius: 8px;
-  min-height: 86px;
-  padding: 14px;
+  background: #fbfcfd;
+  border: 1px solid #dbe3ec;
+  border-radius: 7px;
+  min-height: 54px;
+  padding: 8px 10px;
 }
 
 .metric span {
   color: #64748b;
   display: block;
-  font-size: 14px;
-  margin-bottom: 10px;
+  font-size: 11px;
+  margin-bottom: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metric strong {
   color: #0f172a;
   display: block;
-  font-size: 32px;
+  font-size: 21px;
   line-height: 1;
 }
 
 .metric small {
   color: #64748b;
-  font-size: 16px;
+  font-size: 13px;
   margin-left: 4px;
 }
 
 .metric em {
   color: #64748b;
   display: block;
-  font-size: 12px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 700;
-  margin-top: 8px;
+  margin-top: 5px;
 }
 
 .metric.danger {
@@ -215,11 +234,20 @@ button:hover {
   color: #dc2626;
 }
 
+.metric.warning {
+  background: #fff8e1;
+  border-color: #f3c969;
+}
+
+.metric.warning strong {
+  color: #9a5b00;
+}
+
 .workspace {
   align-items: start;
   display: grid;
-  gap: 12px;
-  grid-template-columns: 180px minmax(0, 1fr) 336px;
+  gap: 10px;
+  grid-template-columns: 156px minmax(0, 1fr) 300px;
 }
 
 .calendar-panel,
@@ -227,9 +255,9 @@ button:hover {
 .day-actions,
 .settings-panel {
   background: white;
-  border: 1px solid #d4dde8;
+  border: 1px solid #dbe3ec;
   border-radius: 8px;
-  padding: 14px;
+  padding: 12px;
 }
 
 .panel-heading {
@@ -250,12 +278,12 @@ button:hover {
 
 .calendar-filter-panel {
   display: grid;
-  gap: 14px;
+  gap: 10px;
 }
 
 .filter-section {
   display: grid;
-  gap: 9px;
+  gap: 8px;
 }
 
 .filter-section + .filter-section {
@@ -274,7 +302,7 @@ button:hover {
   align-items: center;
   color: #475569;
   display: flex;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   gap: 8px;
 }
@@ -337,9 +365,7 @@ button:hover {
 }
 
 .day-cell {
-  --stripe: transparent;
   background-color: #f8fafc;
-  background-image: linear-gradient(to right, var(--stripe) 0 5px, transparent 5px);
   border: 1px solid #d4dde8;
   border-radius: 8px;
   color: #162033;
@@ -381,43 +407,36 @@ button:hover {
 }
 
 .day-cell.official-workday {
-  --stripe: var(--workday-stripe);
   background-color: var(--workday-bg);
   border-color: var(--workday-border);
 }
 
 .day-cell.official-workday.office {
-  --stripe: var(--office-stripe);
   background-color: var(--office-bg);
   border-color: var(--office-border);
 }
 
 .day-cell.official-weekend {
-  --stripe: var(--weekend-stripe);
   background-color: var(--weekend-bg);
   border-color: var(--weekend-border);
 }
 
 .day-cell.official-holiday {
-  --stripe: var(--holiday-stripe);
   background-color: var(--holiday-bg);
   border-color: var(--holiday-border);
 }
 
 .day-cell.official-makeup {
-  --stripe: var(--makeup-stripe);
   background-color: var(--makeup-bg);
   border-color: var(--makeup-border);
 }
 
 .day-cell.wfh {
-  --stripe: var(--wfh-stripe);
   background-color: var(--wfh-bg);
   border-color: var(--wfh-border);
 }
 
 .day-cell.pto {
-  --stripe: var(--pto-stripe);
   background-color: var(--pto-bg);
   border-color: var(--pto-border);
 }
@@ -457,7 +476,8 @@ button:hover {
 
 .status-chip.office {
   background: var(--office-bg);
-  color: #17633c;
+  border: 1px solid var(--office-border);
+  color: #475569;
 }
 
 .status-chip.wfh {
@@ -497,32 +517,49 @@ button:hover {
 
 .day-detail-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0 0 12px;
 }
 
 .day-detail-list div {
-  border-left: 3px solid #d4dde8;
-  padding-left: 10px;
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
 }
 
 .day-detail-list dt {
   color: #64748b;
   font-size: 12px;
   font-weight: 800;
-  margin-bottom: 3px;
+  margin: 0;
 }
 
 .day-detail-list dd {
   color: #162033;
   font-weight: 800;
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action-row {
   display: grid;
   gap: 8px;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.action-row button {
+  min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.action-row .secondary {
+  grid-column: 1 / -1;
 }
 
 button.secondary {
@@ -563,11 +600,11 @@ button.secondary:hover {
   color: #475569;
   display: flex;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  gap: 10px 12px;
-  margin-top: 12px;
-  padding-top: 12px;
+  gap: 8px 10px;
+  margin-top: 10px;
+  padding-top: 10px;
 }
 
 .legend-strip span {
@@ -706,4 +743,31 @@ button.secondary:hover {
   font-weight: 700;
   min-height: 320px;
   justify-content: center;
+}
+
+@media (max-width: 1120px) {
+  .workspace {
+    gap: 8px;
+    grid-template-columns: 132px minmax(0, 1fr) 260px;
+  }
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .topbar-actions {
+    justify-content: flex-start;
+  }
+
+  .workspace,
+  .side-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .side-panel {
+    grid-column: auto;
+  }
 }
