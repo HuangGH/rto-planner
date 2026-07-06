@@ -33,18 +33,20 @@ export interface RtoSettings {
   launchAtLogin: boolean;
   calendarFilters: CalendarFilters;
   showMonthOfficeDaysOnHome: boolean;
+  showMonthProjectedOfficeDaysOnHome: boolean;
   showMonthRemainingOfficeDaysOnHome: boolean;
   showQuarterOfficeDaysOnHome: boolean;
+  showQuarterProjectedOfficeDaysOnHome: boolean;
   showQuarterRemainingOfficeDaysOnHome: boolean;
+  showQuarterFlexUsedOnHome: boolean;
+  showQuarterWfhDaysOnHome: boolean;
+  showQuarterPtoDaysOnHome: boolean;
   showMonthWorkdaysOnHome: boolean;
   showQuarterWorkdaysOnHome: boolean;
   showQuarterWfhPtoOnHome: boolean;
   showMonthWfhPtoOnHome: boolean;
   showYearWorkdaysOnHome: boolean;
   showYearRemainingHolidaysOnHome: boolean;
-  showHolidayCountdownOnHome: boolean;
-  customCountdownName: string;
-  customCountdownDate: string;
 }
 
 export interface CalendarFilters {
@@ -71,7 +73,11 @@ export interface PeriodSummary {
   remainingWorkdays: number;
   wfhDays: number;
   ptoDays: number;
+  flexUsedDays: number;
+  plannedWfhDays: number;
+  plannedPtoDays: number;
   officeDays: number;
+  projectedOfficeDays: number;
   remainingOfficeDays: number;
   availableWfhPtoDays: number;
   isAtRisk: boolean;
@@ -83,10 +89,10 @@ export interface RtoSummary {
   month: PeriodSummary;
 }
 
-export interface HolidayCountdown {
-  name: string;
-  date: string;
-  daysUntil: number;
+export interface RtoReminderStatus {
+  scope: RtoAlertScope;
+  days: number;
+  isAtRisk: boolean;
 }
 
 export interface YearStats {
@@ -116,18 +122,20 @@ export const defaultSettings: RtoSettings = {
     onlyMarked: false
   },
   showMonthOfficeDaysOnHome: true,
+  showMonthProjectedOfficeDaysOnHome: true,
   showMonthRemainingOfficeDaysOnHome: true,
   showQuarterOfficeDaysOnHome: true,
+  showQuarterProjectedOfficeDaysOnHome: true,
   showQuarterRemainingOfficeDaysOnHome: true,
+  showQuarterFlexUsedOnHome: true,
+  showQuarterWfhDaysOnHome: true,
+  showQuarterPtoDaysOnHome: true,
   showMonthWorkdaysOnHome: true,
   showQuarterWorkdaysOnHome: true,
   showQuarterWfhPtoOnHome: true,
   showMonthWfhPtoOnHome: false,
   showYearWorkdaysOnHome: true,
-  showYearRemainingHolidaysOnHome: true,
-  showHolidayCountdownOnHome: true,
-  customCountdownName: "",
-  customCountdownDate: ""
+  showYearRemainingHolidaysOnHome: true
 };
 
 export const defaultState: RtoState = {
@@ -174,34 +182,6 @@ export function createFallbackHolidayCalendar(year: number): HolidayCalendar {
   return { year, papers: [], days: [] };
 }
 
-export function getNextHolidayCountdown(today: string, calendars: HolidayCalendar[]): HolidayCountdown | undefined {
-  const nextHoliday = calendars
-    .flatMap((calendar) => calendar.days)
-    .filter((day) => day.isOffDay && day.date >= today)
-    .sort((left, right) => left.date.localeCompare(right.date))[0];
-
-  return nextHoliday
-    ? {
-        name: nextHoliday.name,
-        date: nextHoliday.date,
-        daysUntil: daysBetween(today, nextHoliday.date)
-      }
-    : undefined;
-}
-
-export function getCustomCountdown(today: string, name: string, date: string): HolidayCountdown | undefined {
-  const trimmedName = name.trim();
-  if (!trimmedName || !isDateString(date) || date < today) {
-    return undefined;
-  }
-
-  return {
-    name: trimmedName,
-    date,
-    daysUntil: daysBetween(today, date)
-  };
-}
-
 export function getYearStats(today: string, calendar: HolidayCalendar): YearStats {
   const year = Number(today.slice(0, 4));
   const workdays = getWorkdaysInRange(`${year}-01-01`, `${year}-12-31`, calendar).length;
@@ -219,6 +199,19 @@ export function getDueRtoNotification(summary: RtoSummary, settings: RtoSettings
   return summary[scope].availableWfhPtoDays <= threshold ? scope : undefined;
 }
 
+export function getRtoReminderStatus(summary: RtoSummary, settings: RtoSettings): RtoReminderStatus | undefined {
+  const scope = getDueRtoNotification(summary, settings);
+  return scope ? { scope, days: summary[scope].availableWfhPtoDays, isAtRisk: summary[scope].isAtRisk } : undefined;
+}
+
+export function isCurrentRtoPeriod(scope: RtoAlertScope, today: string, periodDate: string): boolean {
+  if (scope === "month") {
+    return getMonthRange(today).start === getMonthRange(periodDate).start;
+  }
+
+  return getQuarterRange(today).start === getQuarterRange(periodDate).start;
+}
+
 export function isReminderTimeDue(now: Date, reminderTime: string): boolean {
   const [hour, minute] = parseReminderTime(reminderTime);
   return now.getHours() * 60 + now.getMinutes() >= hour * 60 + minute;
@@ -231,6 +224,12 @@ export function getMillisecondsUntilNextReminder(now: Date, reminderTime: string
   if (next <= now) {
     next.setDate(next.getDate() + 1);
   }
+  return next.getTime() - now.getTime();
+}
+
+export function getMillisecondsUntilNextMidnight(now: Date): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
   return next.getTime() - now.getTime();
 }
 
@@ -324,6 +323,18 @@ export function buildRtoSummary(
   const quarterPtoDays = countOverrides(quarterElapsed, state.dayOverrides, "PTO");
   const monthWfhDays = countOverrides(monthElapsed, state.dayOverrides, "WFH");
   const monthPtoDays = countOverrides(monthElapsed, state.dayOverrides, "PTO");
+  const quarterPlannedWfhDays = countOverrides(quarterWorkdays, state.dayOverrides, "WFH");
+  const quarterPlannedPtoDays = countOverrides(quarterWorkdays, state.dayOverrides, "PTO");
+  const monthPlannedWfhDays = countOverrides(monthWorkdays, state.dayOverrides, "WFH");
+  const monthPlannedPtoDays = countOverrides(monthWorkdays, state.dayOverrides, "PTO");
+  const quarterProjectedOfficeDays =
+    quarterWorkdays.length -
+    quarterPlannedWfhDays -
+    quarterPlannedPtoDays;
+  const monthProjectedOfficeDays =
+    monthWorkdays.length -
+    monthPlannedWfhDays -
+    monthPlannedPtoDays;
   const quarterReservedWfhPtoDays =
     countOverrides(quarterRemaining, state.dayOverrides, "WFH") +
     countOverrides(quarterRemaining, state.dayOverrides, "PTO");
@@ -354,7 +365,11 @@ export function buildRtoSummary(
       remainingWorkdays: quarterRemaining.length,
       wfhDays: quarterWfhDays,
       ptoDays: quarterPtoDays,
+      flexUsedDays: quarterWfhDays + quarterPtoDays,
+      plannedWfhDays: quarterPlannedWfhDays,
+      plannedPtoDays: quarterPlannedPtoDays,
       officeDays: quarterOfficeDays,
+      projectedOfficeDays: quarterProjectedOfficeDays,
       remainingOfficeDays: quarterRemainingOfficeDays,
       availableWfhPtoDays: quarterAvailableWfhPtoDays,
       isAtRisk: quarterAvailableWfhPtoDays < 0
@@ -365,7 +380,11 @@ export function buildRtoSummary(
       remainingWorkdays: monthRemaining.length,
       wfhDays: monthWfhDays,
       ptoDays: monthPtoDays,
+      flexUsedDays: monthWfhDays + monthPtoDays,
+      plannedWfhDays: monthPlannedWfhDays,
+      plannedPtoDays: monthPlannedPtoDays,
       officeDays: monthOfficeDays,
+      projectedOfficeDays: monthProjectedOfficeDays,
       remainingOfficeDays: monthRemainingOfficeDays,
       availableWfhPtoDays: monthAvailableWfhPtoDays,
       isAtRisk: monthAvailableWfhPtoDays < 0
@@ -429,10 +448,6 @@ function eachDate(start: string, end: string): string[] {
 function toLocalDate(date: string): Date {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(year, month - 1, day);
-}
-
-function daysBetween(start: string, end: string): number {
-  return Math.round((toLocalDate(end).getTime() - toLocalDate(start).getTime()) / 86_400_000);
 }
 
 function isWeekday(date: string): boolean {

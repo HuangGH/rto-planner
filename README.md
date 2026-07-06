@@ -14,17 +14,20 @@ Currently bundles China official holiday data, with the core calendar model kept
 - 支持月度到岗目标和季度到岗目标，可只启用一个，也可两个都启用。
 - 首页指标可配置显示，包括：
   - 月度到岗进度
+  - 预计本月到岗
   - 月度目标剩余
   - 到岗进度
+  - 预计本季度到岗
   - 目标剩余
+  - 本季度已弹性时间
+  - 本季度远程办公
+  - 本季度请假
   - 本月工作日
   - 本季度工作日
   - 弹性余量
   - 本月弹性余量
   - 今年工作日
   - 今年剩余节假日
-  - 倒计时
-- 支持自定义倒计时：名称 + 日期。
 - 支持中文和英文界面。
 - 系统托盘支持打开窗口、标记今天、清除今天标记、退出。
 - 本地系统通知支持阈值提醒和节假日数据缺失提醒。
@@ -147,17 +150,20 @@ release       打包输出，已在 .gitignore 中忽略
 - Supports monthly and quarterly office targets. You can enable either one or both.
 - Configurable home metrics:
   - Monthly office progress
+  - Projected month office days
   - Monthly target remaining
   - Office progress
+  - Projected quarter office days
   - Target remaining
+  - Quarter flex used
+  - Quarter WFH days
+  - Quarter PTO days
   - Month workdays
   - Quarter workdays
   - Flexible allowance
   - Month flexible allowance
   - Year workdays
   - Remaining holidays
-  - Countdown
-- Supports one custom countdown with name and date.
 - Supports Chinese and English UI.
 - System tray actions: open window, mark today, clear today, quit.
 - System notifications for threshold reminders and missing holiday data.

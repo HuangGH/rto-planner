@@ -8,6 +8,7 @@ interface RtoPlannerApi {
   importHolidayCalendar: (calendar: unknown) => Promise<RtoState>;
   testNotification: () => Promise<boolean>;
   onStateChanged: (callback: (state: RtoState) => void) => () => void;
+  onTodayChanged: (callback: (today: string) => void) => () => void;
 }
 
 declare global {

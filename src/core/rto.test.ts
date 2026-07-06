@@ -3,15 +3,16 @@ import {
   buildRtoSummary,
   createFallbackHolidayCalendar,
   defaultSettings,
-  getCustomCountdown,
   getDueRtoNotification,
   getDayStatus,
   getHolidayCalendar,
   getHolidayInfo,
-  getNextHolidayCountdown,
+  getMillisecondsUntilNextMidnight,
   getOfficialDayKind,
+  getRtoReminderStatus,
   getYearStats,
   isChinaWorkday,
+  isCurrentRtoPeriod,
   isDayFilteredOut,
   isReminderTimeDue,
   normalizeHolidayCalendar,
@@ -84,14 +85,6 @@ describe("holiday-cn workday rules", () => {
   test("validates holiday-cn import shape", () => {
     expect(normalizeHolidayCalendar(calendar)).toEqual(calendar);
     expect(normalizeHolidayCalendar({ year: 2027, papers: [], days: [{ date: "bad" }] })).toBeUndefined();
-  });
-
-  test("finds the next official holiday countdown", () => {
-    expect(getNextHolidayCountdown("2026-01-03", [calendar])).toEqual({
-      name: "holiday",
-      date: "2026-01-05",
-      daysUntil: 2
-    });
   });
 
   test("returns holiday-cn day metadata for labeled holidays and makeup days", () => {
@@ -180,6 +173,20 @@ describe("RTO quota math", () => {
     expect(summary.quarter.officeDays).toBe(4);
     expect(summary.quarter.availableWfhPtoDays).toBe(12);
     expect(summary.month.availableWfhPtoDays).toBe(12);
+    expect(summary.quarter.flexUsedDays).toBe(0);
+    expect(summary.quarter.plannedWfhDays).toBe(1);
+    expect(summary.quarter.plannedPtoDays).toBe(1);
+  });
+
+  test("projects office days from unmarked workdays in the selected period", () => {
+    const summary = buildRtoSummary(
+      "2026-01-08",
+      state({ "2026-01-09": "WFH", "2026-01-12": "PTO" }),
+      calendar
+    );
+
+    expect(summary.month.projectedOfficeDays).toBe(18);
+    expect(summary.quarter.projectedOfficeDays).toBe(60);
   });
 
   test("month capacity is capped by quarter capacity", () => {
@@ -251,6 +258,25 @@ describe("RTO notifications", () => {
     ).toBeUndefined();
   });
 
+  test("returns reminder status for highlighted UI states", () => {
+    const warning = buildRtoSummary("2026-01-08", state({}, 60), calendar);
+    expect(
+      getRtoReminderStatus(warning, { ...defaultSettings, quarterAlertThreshold: 3 })
+    ).toEqual({ scope: "quarter", days: 2, isAtRisk: false });
+
+    const danger = buildRtoSummary("2026-01-08", state({}, 70), calendar);
+    expect(
+      getRtoReminderStatus(danger, { ...defaultSettings, quarterAlertThreshold: 99 })
+    ).toEqual({ scope: "quarter", days: -8, isAtRisk: true });
+  });
+
+  test("treats only the matching visible period as current for reminder UI", () => {
+    expect(isCurrentRtoPeriod("quarter", "2026-07-02", "2026-04-01")).toBe(false);
+    expect(isCurrentRtoPeriod("quarter", "2026-07-02", "2026-07-01")).toBe(true);
+    expect(isCurrentRtoPeriod("month", "2026-07-02", "2026-08-01")).toBe(false);
+    expect(isCurrentRtoPeriod("month", "2026-07-02", "2026-07-31")).toBe(true);
+  });
+
   test("does not alert for a disabled target scope", () => {
     const summary = buildRtoSummary(
       "2026-01-08",
@@ -281,6 +307,12 @@ describe("RTO notifications", () => {
     expect(isReminderTimeDue(new Date(2026, 0, 8, 9, 30), "09:30")).toBe(true);
     expect(isReminderTimeDue(new Date(2026, 0, 8, 18, 0), "09:30")).toBe(true);
   });
+
+  test("computes milliseconds until the next local midnight", () => {
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 0, 0))).toBe(60_000);
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 59, 500))).toBe(500);
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 0, 0, 0, 0))).toBe(24 * 60 * 60 * 1000);
+  });
 });
 
 describe("home metric helpers", () => {
@@ -289,15 +321,5 @@ describe("home metric helpers", () => {
       workdays: 259,
       remainingHolidayDays: 1
     });
-  });
-
-  test("builds a custom countdown for a configured future date", () => {
-    expect(getCustomCountdown("2026-01-03", "deadline", "2026-01-10")).toEqual({
-      name: "deadline",
-      date: "2026-01-10",
-      daysUntil: 7
-    });
-    expect(getCustomCountdown("2026-01-03", "", "2026-01-10")).toBeUndefined();
-    expect(getCustomCountdown("2026-01-03", "deadline", "2026-01-02")).toBeUndefined();
   });
 });
