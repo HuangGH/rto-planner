@@ -17,6 +17,13 @@ const api = {
     return () => {
       ipcRenderer.off("state:changed", listener);
     };
+  },
+  onTodayChanged: (callback: (today: string) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, today: string) => callback(today);
+    ipcRenderer.on("today:changed", listener);
+    return () => {
+      ipcRenderer.off("today:changed", listener);
+    };
   }
 };
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, shell, Tray, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -7,6 +7,7 @@ import {
   formatDate,
   getDueRtoNotification,
   getHolidayCalendar,
+  getMillisecondsUntilNextMidnight,
   getMillisecondsUntilNextReminder,
   isReminderTimeDue,
   normalizeHolidayCalendar,
@@ -23,6 +24,7 @@ const repositoryUrl = "https://github.com/HuangGH/rto-planner";
 let mainWindow: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let dailyReminderTimer: NodeJS.Timeout | undefined;
+let midnightRefreshTimer: NodeJS.Timeout | undefined;
 let isQuitting = false;
 
 app.setName("RTO Planner");
@@ -36,6 +38,13 @@ app.whenReady().then(() => {
   createTray();
   checkNotifications("startup");
   scheduleDailyReminder();
+  scheduleMidnightRefresh();
+  powerMonitor.on("resume", () => {
+    refreshToday();
+    scheduleDailyReminder();
+    scheduleMidnightRefresh();
+    checkNotifications("startup");
+  });
 });
 
 function createAppMenu(): void {
@@ -147,9 +156,10 @@ function refreshTrayMenu(): void {
       { label: text.open, click: showWindow },
       ...statusItems,
       { type: "separator" },
-      { label: text.markWfh, click: () => setOverride(today, "WFH") },
-      { label: text.markPto, click: () => setOverride(today, "PTO") },
-      { label: text.clearToday, click: () => clearOverride(today) },
+      // Resolve "today" at click time: the tray menu can outlive the day it was built on.
+      { label: text.markWfh, click: () => setOverride(formatDate(new Date()), "WFH") },
+      { label: text.markPto, click: () => setOverride(formatDate(new Date()), "PTO") },
+      { label: text.clearToday, click: () => clearOverride(formatDate(new Date())) },
       { type: "separator" },
       { label: text.quit, click: () => app.quit() }
     ])
@@ -324,6 +334,24 @@ function showTestNotification(): boolean {
 
 function applyLaunchAtLogin(openAtLogin: boolean): void {
   app.setLoginItemSettings({ openAtLogin });
+}
+
+function refreshToday(): void {
+  refreshTrayMenu();
+  mainWindow?.webContents.send("today:changed", formatDate(new Date()));
+}
+
+function scheduleMidnightRefresh(): void {
+  if (midnightRefreshTimer) {
+    clearTimeout(midnightRefreshTimer);
+  }
+
+  // +1s so an early-firing timer still lands past midnight; refreshToday is idempotent either way.
+  const delay = getMillisecondsUntilNextMidnight(new Date()) + 1000;
+  midnightRefreshTimer = setTimeout(() => {
+    refreshToday();
+    scheduleMidnightRefresh();
+  }, delay);
 }
 
 function scheduleDailyReminder(): void {

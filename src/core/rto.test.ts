@@ -7,6 +7,7 @@ import {
   getDayStatus,
   getHolidayCalendar,
   getHolidayInfo,
+  getMillisecondsUntilNextMidnight,
   getOfficialDayKind,
   getRtoReminderStatus,
   getYearStats,
@@ -305,6 +306,12 @@ describe("RTO notifications", () => {
     expect(isReminderTimeDue(new Date(2026, 0, 8, 9, 29), "09:30")).toBe(false);
     expect(isReminderTimeDue(new Date(2026, 0, 8, 9, 30), "09:30")).toBe(true);
     expect(isReminderTimeDue(new Date(2026, 0, 8, 18, 0), "09:30")).toBe(true);
+  });
+
+  test("computes milliseconds until the next local midnight", () => {
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 0, 0))).toBe(60_000);
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 59, 500))).toBe(500);
+    expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 0, 0, 0, 0))).toBe(24 * 60 * 60 * 1000);
   });
 });
 

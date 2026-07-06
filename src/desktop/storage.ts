@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   defaultSettings,
+  formatDate,
   isReminderTime,
   normalizeHolidayCalendar,
   type DayOverride,
@@ -30,6 +31,7 @@ export function readState(): RtoState {
     }
     return state;
   } catch {
+    backupCorruptFile(sourceFile);
     return emptyState();
   }
 }
@@ -37,7 +39,25 @@ export function readState(): RtoState {
 export function writeState(state: RtoState): void {
   const file = stateFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(normalizeState(state), null, 2)}\n`, "utf8");
+  const normalized = normalizeState(state);
+  normalized.notifications = pruneNotifications(normalized.notifications);
+  // Write via temp file + rename so a crash mid-write cannot corrupt the only copy of user data.
+  const tempFile = `${file}.tmp`;
+  fs.writeFileSync(tempFile, `${JSON.stringify(normalized, null, 2)}\n`, "utf8");
+  fs.renameSync(tempFile, file);
+}
+
+function backupCorruptFile(file: string): void {
+  try {
+    fs.copyFileSync(file, `${file}.corrupt`);
+  } catch {
+    // Best effort: never let the backup attempt itself crash state loading.
+  }
+}
+
+function pruneNotifications(notifications: RtoState["notifications"]): RtoState["notifications"] {
+  const today = formatDate(new Date());
+  return Object.fromEntries(Object.entries(notifications).filter(([date]) => date === today));
 }
 
 export function stateFile(): string {

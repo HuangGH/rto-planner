@@ -227,6 +227,12 @@ export function getMillisecondsUntilNextReminder(now: Date, reminderTime: string
   return next.getTime() - now.getTime();
 }
 
+export function getMillisecondsUntilNextMidnight(now: Date): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime() - now.getTime();
+}
+
 export function isReminderTime(value: unknown): value is string {
   return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }

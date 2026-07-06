@@ -22,7 +22,6 @@ import {
   type RtoState
 } from "../core/rto.js";
 
-const today = formatDate(new Date());
 const homeMetricSettings = [
   { key: "showMonthOfficeDaysOnHome", labelKey: "monthOfficeProgress" },
   { key: "showMonthProjectedOfficeDaysOnHome", labelKey: "monthProjectedOfficeDays" },
@@ -255,11 +254,12 @@ type UiText = (typeof text)[AppLanguage];
 
 export function App() {
   const [state, setState] = useState<RtoState>(defaultState);
+  const [today, setToday] = useState(() => formatDate(new Date()));
   const t = text[state.settings.language];
   const weekdays = t.weekdays;
-  const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => today.slice(0, 7));
   const [selectedDate, setSelectedDate] = useState(today);
-  const [selectedQuarterDate, setSelectedQuarterDate] = useState(getQuarterStart(today));
+  const [selectedQuarterDate, setSelectedQuarterDate] = useState(() => getQuarterStart(today));
   const [view, setView] = useState<"home" | "settings">("home");
   const [holidayImportMessage, setHolidayImportMessage] = useState("");
   const [notificationTestMessage, setNotificationTestMessage] = useState("");
@@ -290,6 +290,10 @@ export function App() {
   useEffect(() => {
     window.rtoPlanner.getState().then(setState);
     return window.rtoPlanner.onStateChanged(setState);
+  }, []);
+
+  useEffect(() => {
+    return window.rtoPlanner.onTodayChanged(setToday);
   }, []);
 
   const monthDates = useMemo(() => getMonthDates(`${selectedMonth}-01`), [selectedMonth]);
