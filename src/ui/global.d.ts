@@ -14,5 +14,6 @@ interface RtoPlannerApi {
 declare global {
   interface Window {
     rtoPlanner: RtoPlannerApi;
+    rtoPlannerEnvironment?: "desktop" | "extension";
   }
 }

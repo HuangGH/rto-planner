@@ -9,7 +9,9 @@ import {
   getHolidayCalendar,
   getMillisecondsUntilNextMidnight,
   getMillisecondsUntilNextReminder,
+  getMillisecondsUntilNextWeeklyReminder,
   isReminderTimeDue,
+  isWeeklyReminderDue,
   normalizeHolidayCalendar,
   type AppLanguage,
   type DayOverride,
@@ -25,6 +27,7 @@ let mainWindow: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let dailyReminderTimer: NodeJS.Timeout | undefined;
 let midnightRefreshTimer: NodeJS.Timeout | undefined;
+let customReminderTimer: NodeJS.Timeout | undefined;
 let isQuitting = false;
 
 app.setName("RTO Planner");
@@ -39,11 +42,15 @@ app.whenReady().then(() => {
   checkNotifications("startup");
   scheduleDailyReminder();
   scheduleMidnightRefresh();
+  checkCustomReminder();
+  scheduleCustomReminder();
   powerMonitor.on("resume", () => {
     refreshToday();
     scheduleDailyReminder();
     scheduleMidnightRefresh();
     checkNotifications("startup");
+    checkCustomReminder();
+    scheduleCustomReminder();
   });
 });
 
@@ -227,6 +234,7 @@ function updateSettings(settings: Partial<RtoSettings>): RtoState {
   applyLaunchAtLogin(state.settings.launchAtLogin);
   const nextState = saveAndNotify(state);
   scheduleDailyReminder();
+  scheduleCustomReminder();
   return nextState;
 }
 
@@ -319,6 +327,40 @@ function showMissingHolidayDataNotification(year: number): void {
   }).show();
 }
 
+function checkCustomReminder(): void {
+  const now = new Date();
+  const today = formatDate(now);
+  const state = readState();
+  if (
+    !state.settings.customReminderEnabled ||
+    !isWeeklyReminderDue(now, state.settings.customReminderWeekday, state.settings.customReminderTime)
+  ) {
+    return;
+  }
+
+  const alreadySent = new Set(state.notifications[today] ?? []);
+  if (alreadySent.has("customReminder")) {
+    return;
+  }
+
+  showCustomReminderNotification(state.settings.customReminderMessage, state.settings.language);
+  state.notifications[today] = [...alreadySent, "customReminder"];
+  writeState(state);
+  broadcastState(state);
+}
+
+function showCustomReminderNotification(message: string, language: AppLanguage): void {
+  if (!Notification.isSupported()) {
+    return;
+  }
+
+  const text = getDesktopText(language);
+  new Notification({
+    title: text.customReminderTitle,
+    body: message.trim() || text.customReminderBody
+  }).show();
+}
+
 function showTestNotification(): boolean {
   if (!Notification.isSupported()) {
     return false;
@@ -366,6 +408,27 @@ function scheduleDailyReminder(): void {
   }, delay);
 }
 
+function scheduleCustomReminder(): void {
+  if (customReminderTimer) {
+    clearTimeout(customReminderTimer);
+  }
+
+  const state = readState();
+  if (!state.settings.customReminderEnabled) {
+    return;
+  }
+
+  const delay = getMillisecondsUntilNextWeeklyReminder(
+    new Date(),
+    state.settings.customReminderWeekday,
+    state.settings.customReminderTime
+  );
+  customReminderTimer = setTimeout(() => {
+    checkCustomReminder();
+    scheduleCustomReminder();
+  }, delay);
+}
+
 function createAppIcon(): Electron.NativeImage {
   return nativeImage.createFromPath(getAppIconPath());
 }
@@ -406,6 +469,8 @@ function getDesktopText(language: AppLanguage) {
         missingHolidayTitle: "Missing Holiday Data",
         missingHolidayBody: (year: number) =>
           `${year} holiday data has not been imported. The app will estimate by normal weekdays, so make-up workdays and holidays may be inaccurate.`,
+        customReminderTitle: "Custom Reminder",
+        customReminderBody: "You may be working remotely today. Remember to check your RTO plan.",
         testTitle: "RTO Planner Test Notification",
         testBody: "If you can see this notification, RTO and holiday data reminders are working."
       }
@@ -433,6 +498,8 @@ function getDesktopText(language: AppLanguage) {
         missingHolidayTitle: "缺少节假日数据",
         missingHolidayBody: (year: number) =>
           `未导入 ${year} 年节假日数据，当前会按普通周一到周五估算，调休和法定假日可能不准。`,
+        customReminderTitle: "自定义提醒",
+        customReminderBody: "今天可能需要远程办公，记得检查 RTO 安排。",
         testTitle: "RTO Planner 测试通知",
         testBody: "如果你看到这条通知，RTO 提醒和节假日数据提醒都可以正常弹出。"
       };

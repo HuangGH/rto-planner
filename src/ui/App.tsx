@@ -40,6 +40,10 @@ const homeMetricSettings = [
   { key: "showYearRemainingHolidaysOnHome", labelKey: "yearRemainingHolidays" }
 ] as const;
 type HomeMetricSettingKey = (typeof homeMetricSettings)[number]["key"];
+type CustomReminderSettings = Pick<
+  RtoSettings,
+  "customReminderEnabled" | "customReminderWeekday" | "customReminderTime" | "customReminderMessage"
+>;
 export function isHomeMetricConfigurable(key: HomeMetricSettingKey, settings: RtoSettings): boolean {
   switch (key) {
     case "showMonthOfficeDaysOnHome":
@@ -142,6 +146,16 @@ const text = {
     notifications: "通知",
     notificationNote: "每天到设置时间检查一次；如果启动时已经过了当天提醒时间，会补检查一次。设置或标记变化会即时检查。同一天同一范围最多弹一次。",
     holidayNotificationNote: "节假日数据缺失提醒独立生效，每天最多一次。",
+    customReminder: "自定义定时提醒",
+    customReminderEnabled: "启用自定义提醒",
+    customReminderWeekday: "提醒星期",
+    customReminderTime: "提醒时间",
+    customReminderMessage: "提醒文案",
+    customReminderPlaceholder: "今天可能需要远程办公，记得检查 RTO 安排。",
+    customReminderSave: "保存提醒",
+    customReminderSaved: "提醒已保存",
+    customReminderUnsaved: "有未保存修改",
+    reminderWeekdays: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
     testNotification: "测试系统通知",
     notificationSent: "已发送测试通知",
     notificationUnsupported: "当前系统不支持通知",
@@ -234,6 +248,16 @@ const text = {
     notifications: "Notifications",
     notificationNote: "The app checks once at the configured time. If it starts after that time, it checks once on startup. Settings and day mark changes check immediately. Each scope notifies at most once per day.",
     holidayNotificationNote: "Missing holiday data reminders are independent and fire at most once per day.",
+    customReminder: "Custom scheduled reminder",
+    customReminderEnabled: "Enable custom reminder",
+    customReminderWeekday: "Reminder weekday",
+    customReminderTime: "Reminder time",
+    customReminderMessage: "Reminder message",
+    customReminderPlaceholder: "You may be working remotely today. Remember to check your RTO plan.",
+    customReminderSave: "Save reminder",
+    customReminderSaved: "Reminder saved",
+    customReminderUnsaved: "Unsaved changes",
+    reminderWeekdays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
     testNotification: "Test system notification",
     notificationSent: "Test notification sent",
     notificationUnsupported: "System notifications are not supported",
@@ -709,6 +733,32 @@ function SettingsPanel({
     state.settings.alertScope === "month" ? "monthAlertThreshold" : "quarterAlertThreshold";
   const alertThresholdLabel =
     state.settings.alertScope === "month" ? t.monthFlexThreshold : t.flexThreshold;
+  const [customReminderDraft, setCustomReminderDraft] = useState(() => getCustomReminderSettings(state.settings));
+  const [customReminderSaveMessage, setCustomReminderSaveMessage] = useState("");
+  const customReminderChanged =
+    customReminderDraft.customReminderEnabled !== state.settings.customReminderEnabled ||
+    customReminderDraft.customReminderWeekday !== state.settings.customReminderWeekday ||
+    customReminderDraft.customReminderTime !== state.settings.customReminderTime ||
+    customReminderDraft.customReminderMessage !== state.settings.customReminderMessage;
+
+  useEffect(() => {
+    setCustomReminderDraft(getCustomReminderSettings(state.settings));
+  }, [
+    state.settings.customReminderEnabled,
+    state.settings.customReminderWeekday,
+    state.settings.customReminderTime,
+    state.settings.customReminderMessage
+  ]);
+
+  function updateCustomReminderDraft(settings: Partial<CustomReminderSettings>) {
+    setCustomReminderDraft((draft) => ({ ...draft, ...settings }));
+    setCustomReminderSaveMessage("");
+  }
+
+  async function saveCustomReminder() {
+    await updateSettings(customReminderDraft);
+    setCustomReminderSaveMessage(t.customReminderSaved);
+  }
 
   return (
     <section className="settings-panel settings-panel-page">
@@ -845,22 +895,76 @@ function SettingsPanel({
         <h3>{t.notifications}</h3>
         <p className="setting-note">{t.notificationNote}</p>
         <p className="setting-note">{t.holidayNotificationNote}</p>
+        <div className="setting-subsection notification-subsection">
+          <h4>{t.customReminder}</h4>
+          <label className="checkbox-row">
+            <input
+              checked={customReminderDraft.customReminderEnabled}
+              type="checkbox"
+              onChange={(event) => updateCustomReminderDraft({ customReminderEnabled: event.target.checked })}
+            />
+            <span>{t.customReminderEnabled}</span>
+          </label>
+          <label>
+            <span>{t.customReminderWeekday}</span>
+            <select
+              disabled={!customReminderDraft.customReminderEnabled}
+              value={customReminderDraft.customReminderWeekday}
+              onChange={(event) => updateCustomReminderDraft({ customReminderWeekday: Number(event.target.value) })}
+            >
+              {t.reminderWeekdays.map((day, index) => (
+                <option key={day} value={index}>
+                  {day}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>{t.customReminderTime}</span>
+            <input
+              disabled={!customReminderDraft.customReminderEnabled}
+              type="time"
+              value={customReminderDraft.customReminderTime}
+              onChange={(event) => updateCustomReminderDraft({ customReminderTime: event.target.value })}
+            />
+          </label>
+          <label>
+            <span>{t.customReminderMessage}</span>
+            <input
+              disabled={!customReminderDraft.customReminderEnabled}
+              maxLength={120}
+              placeholder={t.customReminderPlaceholder}
+              type="text"
+              value={customReminderDraft.customReminderMessage}
+              onChange={(event) => updateCustomReminderDraft({ customReminderMessage: event.target.value })}
+            />
+          </label>
+          <div className="setting-actions">
+            <button onClick={() => void saveCustomReminder()}>{t.customReminderSave}</button>
+            {customReminderChanged && <span className="setting-message pending">{t.customReminderUnsaved}</span>}
+            {customReminderSaveMessage && !customReminderChanged && (
+              <span className="setting-message">{customReminderSaveMessage}</span>
+            )}
+          </div>
+        </div>
         <button className="secondary" onClick={testNotification}>
           {t.testNotification}
         </button>
         {notificationTestMessage && <p className="setting-message">{notificationTestMessage}</p>}
       </div>
-      <div className="setting-section">
-        <h3>{t.startup}</h3>
-        <label className="checkbox-row">
-          <input
-            checked={state.settings.launchAtLogin}
-            type="checkbox"
-            onChange={(event) => updateSettings({ launchAtLogin: event.target.checked })}
-          />
-          <span>{t.launchAtLogin}</span>
-        </label>
-      </div>
+      {window.rtoPlannerEnvironment !== "extension" && (
+        <div className="setting-section">
+          <h3>{t.startup}</h3>
+          <label className="checkbox-row">
+            <input
+              checked={state.settings.launchAtLogin}
+              type="checkbox"
+              onChange={(event) => updateSettings({ launchAtLogin: event.target.checked })}
+            />
+            <span>{t.launchAtLogin}</span>
+          </label>
+        </div>
+      )}
     </section>
   );
 }
@@ -871,6 +975,15 @@ function updateHomeMetric(
   checked: boolean
 ) {
   void updateSettings({ [key]: checked } as Partial<RtoSettings>);
+}
+
+function getCustomReminderSettings(settings: RtoSettings): CustomReminderSettings {
+  return {
+    customReminderEnabled: settings.customReminderEnabled,
+    customReminderWeekday: settings.customReminderWeekday,
+    customReminderTime: settings.customReminderTime,
+    customReminderMessage: settings.customReminderMessage
+  };
 }
 
 function targetPillText(settings: RtoSettings, t: UiText): string {

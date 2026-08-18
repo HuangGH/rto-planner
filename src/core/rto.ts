@@ -4,7 +4,7 @@ export type DayOverride = "WFH" | "PTO";
 export type DayStatus = "Office" | "WFH" | "PTO" | "Rest" | "FutureWorkday";
 export type OfficialDayKind = "Workday" | "Weekend" | "Holiday" | "Makeup";
 export type RtoAlertScope = "month" | "quarter";
-export type NotificationKind = RtoAlertScope | "holidayData";
+export type NotificationKind = RtoAlertScope | "holidayData" | "customReminder";
 export type CalendarFilterKey = keyof CalendarFilters;
 export type AppLanguage = "zh" | "en";
 
@@ -30,6 +30,10 @@ export interface RtoSettings {
   quarterAlertThreshold: number;
   alertScope: RtoAlertScope;
   dailyReminderTime: string;
+  customReminderEnabled: boolean;
+  customReminderWeekday: number;
+  customReminderTime: string;
+  customReminderMessage: string;
   launchAtLogin: boolean;
   calendarFilters: CalendarFilters;
   showMonthOfficeDaysOnHome: boolean;
@@ -110,6 +114,10 @@ export const defaultSettings: RtoSettings = {
   quarterAlertThreshold: 5,
   alertScope: "quarter",
   dailyReminderTime: "09:30",
+  customReminderEnabled: false,
+  customReminderWeekday: 5,
+  customReminderTime: "09:30",
+  customReminderMessage: "",
   launchAtLogin: false,
   calendarFilters: {
     workday: true,
@@ -144,6 +152,149 @@ export const defaultState: RtoState = {
   notifications: {},
   holidayCalendars: {}
 };
+
+const validOverrideStatuses = new Set<DayOverride>(["WFH", "PTO"]);
+const validNotificationKinds = new Set<NotificationKind>(["month", "quarter", "holidayData", "customReminder"]);
+const validAlertScopes = new Set<RtoAlertScope>(["month", "quarter"]);
+const validLanguages = new Set<AppLanguage>(["zh", "en"]);
+
+export function emptyState(): RtoState {
+  return {
+    settings: { ...defaultSettings },
+    dayOverrides: {},
+    notifications: {},
+    holidayCalendars: {}
+  };
+}
+
+export function normalizeState(value: unknown): RtoState {
+  if (!value || typeof value !== "object") {
+    return emptyState();
+  }
+
+  const source = value as Partial<RtoState>;
+  const settings = {
+    ...defaultSettings,
+    ...(typeof source.settings === "object" && source.settings ? source.settings : {})
+  };
+
+  settings.language = validLanguages.has(settings.language) ? settings.language : defaultSettings.language;
+  settings.monthOfficeTargetEnabled = settings.monthOfficeTargetEnabled === true;
+  settings.monthOfficeTarget = positiveInteger(settings.monthOfficeTarget, defaultSettings.monthOfficeTarget);
+  settings.quarterOfficeTargetEnabled = settings.quarterOfficeTargetEnabled !== false;
+  settings.quarterOfficeTarget = positiveInteger(settings.quarterOfficeTarget, defaultSettings.quarterOfficeTarget);
+  settings.monthAlertThreshold = nonNegativeInteger(settings.monthAlertThreshold, defaultSettings.monthAlertThreshold);
+  settings.quarterAlertThreshold = nonNegativeInteger(
+    settings.quarterAlertThreshold,
+    defaultSettings.quarterAlertThreshold
+  );
+  settings.alertScope = validAlertScopes.has(settings.alertScope) ? settings.alertScope : defaultSettings.alertScope;
+  if (settings.alertScope === "month" && !settings.monthOfficeTargetEnabled && settings.quarterOfficeTargetEnabled) {
+    settings.alertScope = "quarter";
+  }
+  if (settings.alertScope === "quarter" && !settings.quarterOfficeTargetEnabled && settings.monthOfficeTargetEnabled) {
+    settings.alertScope = "month";
+  }
+  settings.dailyReminderTime = isReminderTime(settings.dailyReminderTime)
+    ? settings.dailyReminderTime
+    : defaultSettings.dailyReminderTime;
+  settings.customReminderEnabled = settings.customReminderEnabled === true;
+  settings.customReminderWeekday = isReminderWeekday(settings.customReminderWeekday)
+    ? settings.customReminderWeekday
+    : defaultSettings.customReminderWeekday;
+  settings.customReminderTime = isReminderTime(settings.customReminderTime)
+    ? settings.customReminderTime
+    : defaultSettings.customReminderTime;
+  settings.customReminderMessage =
+    typeof settings.customReminderMessage === "string" ? settings.customReminderMessage.slice(0, 120) : "";
+  settings.launchAtLogin = settings.launchAtLogin === true;
+  settings.calendarFilters = normalizeCalendarFilters(settings.calendarFilters);
+  settings.showMonthOfficeDaysOnHome = settings.showMonthOfficeDaysOnHome !== false;
+  settings.showMonthProjectedOfficeDaysOnHome = settings.showMonthProjectedOfficeDaysOnHome !== false;
+  settings.showMonthRemainingOfficeDaysOnHome = settings.showMonthRemainingOfficeDaysOnHome !== false;
+  settings.showQuarterOfficeDaysOnHome = settings.showQuarterOfficeDaysOnHome !== false;
+  settings.showQuarterProjectedOfficeDaysOnHome = settings.showQuarterProjectedOfficeDaysOnHome !== false;
+  settings.showQuarterRemainingOfficeDaysOnHome = settings.showQuarterRemainingOfficeDaysOnHome !== false;
+  settings.showQuarterFlexUsedOnHome = settings.showQuarterFlexUsedOnHome !== false;
+  settings.showQuarterWfhDaysOnHome = settings.showQuarterWfhDaysOnHome !== false;
+  settings.showQuarterPtoDaysOnHome = settings.showQuarterPtoDaysOnHome !== false;
+  settings.showMonthWorkdaysOnHome = settings.showMonthWorkdaysOnHome !== false;
+  settings.showQuarterWorkdaysOnHome = settings.showQuarterWorkdaysOnHome !== false;
+  settings.showQuarterWfhPtoOnHome = settings.showQuarterWfhPtoOnHome !== false;
+  settings.showMonthWfhPtoOnHome = settings.showMonthWfhPtoOnHome === true;
+  settings.showYearWorkdaysOnHome = settings.showYearWorkdaysOnHome !== false;
+  settings.showYearRemainingHolidaysOnHome = settings.showYearRemainingHolidaysOnHome !== false;
+
+  return {
+    settings,
+    dayOverrides: normalizeOverrides(source.dayOverrides),
+    notifications: normalizeNotifications(source.notifications),
+    holidayCalendars: normalizeHolidayCalendars(source.holidayCalendars)
+  };
+}
+
+function normalizeOverrides(value: unknown): RtoState["dayOverrides"] {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(value).filter(([date, status]) => isDateString(date) && validOverrideStatuses.has(status as DayOverride))
+  ) as RtoState["dayOverrides"];
+}
+
+function normalizeNotifications(value: unknown): RtoState["notifications"] {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+
+  const entries = Object.entries(value)
+    .filter(([date, kinds]) => isDateString(date) && Array.isArray(kinds))
+    .map(
+      ([date, kinds]) =>
+        [
+          date,
+          [...new Set(kinds.filter((kind: unknown) => validNotificationKinds.has(kind as NotificationKind)))]
+        ] as const
+    )
+    .filter(([, kinds]) => kinds.length > 0);
+
+  return Object.fromEntries(entries) as RtoState["notifications"];
+}
+
+function normalizeHolidayCalendars(value: unknown): RtoState["holidayCalendars"] {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+
+  const entries = Object.values(value)
+    .map((calendar) => normalizeHolidayCalendar(calendar))
+    .filter((calendar): calendar is HolidayCalendar => Boolean(calendar))
+    .map((calendar) => [String(calendar.year), calendar] as const);
+
+  return Object.fromEntries(entries);
+}
+
+function normalizeCalendarFilters(value: unknown): RtoState["settings"]["calendarFilters"] {
+  if (!value || typeof value !== "object") {
+    return { ...defaultSettings.calendarFilters };
+  }
+
+  const filters = { ...defaultSettings.calendarFilters };
+  for (const key of Object.keys(filters) as Array<keyof typeof filters>) {
+    filters[key] = (value as Record<string, unknown>)[key] !== false;
+  }
+  filters.onlyMarked = (value as Record<string, unknown>).onlyMarked === true;
+  return filters;
+}
+
+function positiveInteger(value: unknown, fallback: number): number {
+  return Number.isInteger(value) && Number(value) > 0 ? Number(value) : fallback;
+}
+
+function nonNegativeInteger(value: unknown, fallback: number): number {
+  return Number.isInteger(value) && Number(value) >= 0 ? Number(value) : fallback;
+}
 
 export function formatDate(date: Date): string {
   const year = date.getFullYear();
@@ -233,8 +384,28 @@ export function getMillisecondsUntilNextMidnight(now: Date): number {
   return next.getTime() - now.getTime();
 }
 
+export function isWeeklyReminderDue(now: Date, weekday: number, reminderTime: string): boolean {
+  return isReminderWeekday(weekday) && now.getDay() === weekday && isReminderTimeDue(now, reminderTime);
+}
+
+export function getMillisecondsUntilNextWeeklyReminder(now: Date, weekday: number, reminderTime: string): number {
+  const targetWeekday = isReminderWeekday(weekday) ? weekday : defaultSettings.customReminderWeekday;
+  const [hour, minute] = parseReminderTime(reminderTime);
+  const next = new Date(now);
+  next.setDate(next.getDate() + ((targetWeekday - next.getDay() + 7) % 7));
+  next.setHours(hour, minute, 0, 0);
+  if (next <= now) {
+    next.setDate(next.getDate() + 7);
+  }
+  return next.getTime() - now.getTime();
+}
+
 export function isReminderTime(value: unknown): value is string {
   return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function isReminderWeekday(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
 }
 
 export function isDayFilteredOut(

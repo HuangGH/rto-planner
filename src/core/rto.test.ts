@@ -8,6 +8,7 @@ import {
   getHolidayCalendar,
   getHolidayInfo,
   getMillisecondsUntilNextMidnight,
+  getMillisecondsUntilNextWeeklyReminder,
   getOfficialDayKind,
   getRtoReminderStatus,
   getYearStats,
@@ -15,6 +16,8 @@ import {
   isCurrentRtoPeriod,
   isDayFilteredOut,
   isReminderTimeDue,
+  isReminderWeekday,
+  isWeeklyReminderDue,
   normalizeHolidayCalendar,
   type HolidayCalendar,
   type RtoState
@@ -312,6 +315,19 @@ describe("RTO notifications", () => {
     expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 0, 0))).toBe(60_000);
     expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 23, 59, 59, 500))).toBe(500);
     expect(getMillisecondsUntilNextMidnight(new Date(2026, 0, 8, 0, 0, 0, 0))).toBe(24 * 60 * 60 * 1000);
+  });
+
+  test("checks weekly reminders on the configured weekday and local time", () => {
+    expect(isWeeklyReminderDue(new Date(2026, 0, 9, 9, 29), 5, "09:30")).toBe(false);
+    expect(getMillisecondsUntilNextWeeklyReminder(new Date(2026, 0, 9, 9, 29), 5, "09:30")).toBe(60_000);
+    expect(isWeeklyReminderDue(new Date(2026, 0, 9, 9, 30), 5, "09:30")).toBe(true);
+    expect(getMillisecondsUntilNextWeeklyReminder(new Date(2026, 0, 9, 9, 31), 5, "09:30")).toBe(604_740_000);
+    expect(getMillisecondsUntilNextWeeklyReminder(new Date(2026, 0, 7, 8, 0), 5, "09:30")).toBe(178_200_000);
+  });
+
+  test("validates reminder weekdays", () => {
+    expect([-1, 7, 1.5, Number.NaN, "5"].every((value) => !isReminderWeekday(value))).toBe(true);
+    expect([0, 1, 2, 3, 4, 5, 6].every(isReminderWeekday)).toBe(true);
   });
 });
 
